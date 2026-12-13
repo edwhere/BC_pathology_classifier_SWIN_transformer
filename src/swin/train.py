@@ -210,8 +210,8 @@ def main():
 
     run_info["optimizer"] = "adam"
 
-    context_file = os.path.join(model_dir, ct.NAME_STATUS_FILE)
-    with open(context_file, "w") as fh:
+    info_file = os.path.join(model_dir, ct.NAME_STATUS_FILE)
+    with open(info_file, "w") as fh:
         yaml.safe_dump(run_info, fh, sort_keys=False)
 
     print("Finished training in {} seconds".format(elapsed_time))

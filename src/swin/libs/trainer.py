@@ -107,10 +107,10 @@ class Trainer(object):
         """
         data = {
             "epoch": list(range(len(self.loss_history))),
-            "loss": self.loss_history,
-            "categorical_accuracy": self.acc_history,
+            "trn_loss": self.loss_history,
+            "trn_acc": self.acc_history,
             "val_loss": self.val_loss_history,
-            "val_categorical_accuracy": self.val_acc_history
+            "val_acc": self.val_acc_history
         }
         df = pd.DataFrame.from_dict(data)
         df.to_csv(logs_path, index=False)
