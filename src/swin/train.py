@@ -6,13 +6,13 @@ classes is N, which is different from the 1000 classes of ImageNet implementatio
 import os
 import sys
 import datetime as dt
-import time as tm
+import time
 import socket
 import argparse
-import json
+import yaml
 import torch
 from torch.optim import Adam
-from typing import TypedDict
+from dataclasses import dataclass, asdict
 from torch.utils.data import DataLoader
 
 from swin.libs import constants as ct
@@ -20,17 +20,8 @@ from swin.libs import datahandler as dh
 from swin.libs import model_builder as mb
 from swin.libs.trainer import Trainer
 
-
-class TimeKeeper:
-    def __init__(self):
-        self.__start_time = tm.time()
-
-    @property
-    def elapsed(self):
-        return int(tm.time() - self.__start_time)
-
-
-class Options(TypedDict):
+@dataclass
+class Parameters:
     root_dir: str
     output_dir: str
     train_dir: str
@@ -42,8 +33,9 @@ class Options(TypedDict):
     modsize: ct.MODEL_SIZE_TYPE
     gpu: bool
 
+
 def parse_arguments():
-    """ Parse command-line arguments. Return a dictionary with the relevant arguments."""
+    """ Parse command-line arguments. Return a Parameters object with the relevant arguments."""
     describe = "Train a Swin transformer for image classification"
     parser = argparse.ArgumentParser(description=describe)
     required = parser.add_argument_group("required arguments")
@@ -97,20 +89,11 @@ def parse_arguments():
 
     os.makedirs(args.output)
 
-    user_options: Options = {
-        "root_dir": args.root,
-        "output_dir": args.output,
-        "train_dir": train_dir,
-        "valid_dir": valid_dir,
-        "lrate": args.lrate,
-        "epochs": args.epochs,
-        "batch": args.batch,
-        "patience": args.patience,
-        "modsize": args.model_size,
-        "gpu": args.gpu
-    }
+    params = Parameters(root_dir=args.root, output_dir=args.output, train_dir=train_dir, valid_dir=valid_dir,
+                        lrate=args.lrate, epochs=args.epochs, batch=args.batch, patience=args.patience,
+                        modsize=args.model_size, gpu=args.gpu)
 
-    return user_options
+    return params
 
 
 def get_model_name(keyword=None, extension="pt"):
@@ -137,25 +120,25 @@ def get_device() -> str:
 
 def main():
     """Main operational sequence for training a classifier"""
-    timer1 = TimeKeeper()
+    start_time = time.perf_counter()
 
     # get command-line parameters
-    options = parse_arguments()
+    params = parse_arguments()
 
     print("List of user-defined parameters:")
-    for key, value in options.items():
+    for key, value in asdict(params).items():
         print(f"   {key}:  {value}")
     print()
 
     # Define data load parameters
     load_params = {
-        "batch_size": options["batch"],
+        "batch_size": params.batch,
         "shuffle": ct.SHUFFLE_DATA,
         "num_workers": ct.NUM_WORKERS
     }
 
-    trn_dataset = dh.LabeledData(root_dir=options['root_dir'], subset='train')
-    val_dataset = dh.LabeledData(root_dir=options['root_dir'], subset='valid')
+    trn_dataset = dh.LabeledData(root_dir=params.root_dir, subset='train')
+    val_dataset = dh.LabeledData(root_dir=params.root_dir, subset='valid')
 
     # get image size
     if trn_dataset.is_color:
@@ -178,58 +161,60 @@ def main():
     valid_gen = DataLoader(val_dataset, **load_params)
 
     # Set up a model
-    model = mb.adapted_swin_transformer(options["modsize"], len(labels))
+    model = mb.adapted_swin_transformer(params.modsize, len(labels))
 
     # set up an optimizer
-    optimizer = Adam(model.parameters(), lr=options.get('lrate'))
+    optimizer = Adam(model.parameters(), lr=params.lrate)
 
     # Set up the device that runs training
     available_device = get_device()
     if available_device != 'cpu':
-        device = available_device if options.get("gpu") else 'cpu'
+        device = available_device if params.gpu else 'cpu'
     else:
         device = 'cpu'
 
     # Set up a trainer object and perform training
-    trainer = Trainer(model, optimizer, train_gen, valid_gen, device, patience=options.get("patience"))
-    trainer.fit(options.get("epochs"))
+    trainer = Trainer(model, optimizer, train_gen, valid_gen, device, patience=params.patience)
+    trainer.fit(params.epochs)
 
     # save final model
-    model_dir = os.path.join(options["output_dir"], ct.NAME_MODEL_DIR)
+    model_dir = os.path.join(params.output_dir, ct.NAME_MODEL_DIR)
     os.makedirs(model_dir)
     model_name = get_model_name()
     model_path = os.path.join(model_dir, model_name)
     torch.save(model.state_dict(), model_path)
 
     # save logs
-    logs_path = os.path.join(options["output_dir"], ct.NAME_LOGS_FILE)
+    logs_path = os.path.join(params.output_dir, ct.NAME_LOGS_FILE)
     trainer.save_logs(logs_path)
 
-    runtime = timer1.elapsed
+    end_time = time.perf_counter()
+    elapsed_time = int(end_time - start_time)
+
 
     # save additional context information about the model
-    model_context = dict()
-    model_context["model_family"] = ct.MODEL_FAMILY
-    model_context["model_size"] = options["modsize"]
-    model_context["model_name"] = model_name
-    model_context["learning_rate"] = options["lrate"]
-    model_context["epochs"] = options["epochs"]
-    model_context["batch"] = options["batch"]
-    model_context["runtime"] = runtime
-    model_context["host"] = socket.gethostname()
-    model_context["image_shape"] = [h, w, c]
-    model_context["labels"] = labels
-    model_context["data_source"] = options["root_dir"]
-    if options["patience"]:
-        model_context["patience"] = options["patience"]
+    run_info = dict()
+    run_info["model_family"] = ct.MODEL_FAMILY
+    run_info["model_size"] = params.modsize
+    run_info["model_name"] = model_name
+    run_info["learning_rate"] = params.lrate
+    run_info["epochs"] = params.epochs
+    run_info["batch"] = params.batch
+    run_info["runtime"] = elapsed_time
+    run_info["host"] = socket.gethostname()
+    run_info["image_shape"] = [int(h), int(w), int(c)]
+    run_info["labels"] = list(labels)
+    run_info["data_source"] = params.root_dir
+    if params.patience:
+        run_info["patience"] = params.patience
 
-    model_context["optimizer"] = "adam"
+    run_info["optimizer"] = "adam"
 
     context_file = os.path.join(model_dir, ct.NAME_STATUS_FILE)
     with open(context_file, "w") as fh:
-        json.dump(model_context, fh, indent=4)
+        yaml.safe_dump(run_info, fh, sort_keys=False)
 
-    print("Finished training in {} seconds".format(runtime))
+    print("Finished training in {} seconds".format(elapsed_time))
 
 
 if __name__ == "__main__":

@@ -13,7 +13,7 @@ TEST_DIR_NAME = "TST"
 
 NAME_MODEL_DIR = "Model"
 NAME_LOGS_FILE = "trainlog.csv"
-NAME_STATUS_FILE = "context.json"
+NAME_STATUS_FILE = "run_info.yaml"
 
 # If True, only the head layers are trained. Otherwise, train all layers.
 # FLAG_HEAD_ONLY = False

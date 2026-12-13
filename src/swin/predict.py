@@ -1,7 +1,7 @@
 """Perform inference using a trained model """
 
 import os
-import json
+import yaml
 import torch
 import argparse
 import numpy as np
@@ -11,6 +11,7 @@ from prettytable import PrettyTable
 
 from swin.libs import model_builder as mb
 from swin.libs import datahandler as dh
+from swin.libs import constants as ct
 
 
 IMAGE_EXTENSIONS = ["jpg", "jpeg", "png", "tif", "tiff"]
@@ -24,7 +25,7 @@ def parse_arguments() -> Dict:
 
     help_m = "Path to directory that contains trained model and context file. "
     help_m += "Trained model is a file with a .pt extension. The name of the context file is "
-    help_m += "context.json"
+    help_m += ct.NAME_STATUS_FILE
     required.add_argument('-m', '--model_dir_path', help=help_m, type=str, required=True)
 
     help_i = "Path to a single image or to a directory containing images"
@@ -53,10 +54,10 @@ def get_config_paths(input_path: str, model_dir_path: str, saving_path: str) -> 
     # Process model directory, extract context and model paths
     assert os.path.isdir(model_dir_path), "Unable to find a model directory at {}".format(model_dir_path)
     items = os.listdir(model_dir_path)
-    if "context.json" not in items:
-        raise FileNotFoundError("Unable to find context.json file in a model directory.")
+    if ct.NAME_STATUS_FILE not in items:
+        raise FileNotFoundError(f"Unable to find {ct.NAME_STATUS_FILE} file in a model directory.")
     else:
-        context_path = os.path.join(model_dir_path, "context.json")
+        context_path = os.path.join(model_dir_path, ct.NAME_STATUS_FILE)
 
     model_files = [it for it in items if it.split(".")[-1] == "pt"]
 
@@ -88,12 +89,12 @@ def get_config_paths(input_path: str, model_dir_path: str, saving_path: str) -> 
 
 
 def get_model_size_and_labels(context_path: str) -> Tuple:
-    """Read the context.json file that describes model training, extract the size of the model
+    """Read the run_info.yaml file that describes model training, extract the size of the model
     and the list of labels. Return these values to the caller.
     """
 
     with open(context_path, "r") as fh:
-        context_data = json.load(fh)
+        context_data = yaml.safe_load(fh) or {}
 
     mod_family = context_data.get("model_family", None)
     mod_size = context_data.get("model_size", None)
