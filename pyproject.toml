@@ -1,0 +1,25 @@
+[project]
+name = "swin"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "edwhere", email = "edw.delta@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.5.5",
+    "pandas>=3.1.2",
+    "pandas-stubs~=3.1.2",
+    "prettytable>=3.19.0",
+    "scikit-image>=0.26.0",
+]
+
+[project.scripts]
+train = "swin.train:main"
+predict = "swin.predict:main"
+gendata = "swin.gendata:main"
+
+[build-system]
+requires = ["uv_build>=0.13.6,<0.14.0"]
+build-backend = "uv_build"
